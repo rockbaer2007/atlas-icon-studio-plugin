@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {
   createCollectionBackup,
   createIconsetSource,
@@ -1397,10 +1398,10 @@ $("#ha-read-iconset").addEventListener("click", () => {
 });
 $("#ha-save-iconset").addEventListener("click", () => { void saveIconsetToHomeAssistant(); });
 $("#copy-usage").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText($("#usage").value);
+  if (await copyText($("#usage").value)) {
     announce("copied");
-  } catch {
+  } else {
+    $("#usage").focus();
     $("#usage").select();
     announce("copyFailed");
   }

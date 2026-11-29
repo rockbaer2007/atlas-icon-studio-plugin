@@ -106,3 +106,11 @@ chargement des icônes enregistrées. Il est corrigé ; les commandes restent
 inactives jusqu'au chargement. Les collections existantes sont conservées.
 Les tests couvrent une icône enregistrée, l'export et le rechargement DE/EN/FR,
 le dessin, annuler/rétablir et les commandes du format d'export.
+
+## Shared ATLAS layout / Gemeinsamer Aufbau / Interface commune
+
+DE: Volle Arbeitsbreite, gemeinsame Kopfzeile mit Designwahl und Plugin Hub sowie DE/EN/FR rechts. Vorhandene Einstellungen bleiben erhalten.
+
+EN: Full-width workspace, shared header with theme selection, Plugin Hub and DE/EN/FR on the right. Existing settings are preserved.
+
+FR : Espace de travail pleine largeur, en-tête commun avec choix du thème, Plugin Hub et DE/EN/FR à droite. Les réglages existants sont conservés.
