@@ -5,15 +5,18 @@ import {
   createSvgSource,
   isValidIconName,
   parseCollectionBackup,
+  parseStudioBackup,
   parseIconsetSource,
   suggestIconName,
   validateIconCollection,
   validateIconDefinition,
 } from "./iconset-core.js";
 import { clampDrawingZoom, normalizeDrawingView, snapDrawingPoint, moveDrawingShape, resizeDrawingShape, DRAWING_HISTORY_LIMIT, serializeDrawingSvg, validateDrawingShape } from "./drawing-core.js";
+import { importSvgDrawing } from './svg-import.js';
 
 const translations = {
   de: {
+    openDrawing:'Im Zeicheneditor öffnen', addDrawing:'Zur Sammlung hinzufügen', updateDrawing:'Änderungen übernehmen', graphic:'SVG-Grafik', drawingSavedCollection:'Grafik in der Sammlung gespeichert.', graphicHint:'Farbige SVG-Grafik: im Zeicheneditor bearbeiten; als SVG verwenden. Kein atlas:-Icon.', importReason:'SVG nicht importiert: {message}', exportGraphics:'SVG-Grafiken bitte einzeln exportieren. Der atlas:-Export enthält nur monochrome Pfad-Icons.', saveCollectionTitle:'Grafik zur Sammlung hinzufügen', saveCollectionName:'Name', saveCollectionApply:'Speichern', draftRecovered:'Entwurf wiederhergestellt.', draftSaved:'Bisheriger Entwurf wurde in der Entwurfsliste gesichert.', drafts:'Gesicherte Entwürfe', restoreDraft:'Entwurf öffnen', storageDrawingFailed:'Entwurf konnte nicht gespeichert werden. Bitte vollständige Sicherung herunterladen.', currentDrawing:'Aktueller Entwurf',
     dotGrid: 'Punktraster', snapGrid: 'Am Raster einrasten', gridSpacing: 'Rasterabstand', canvasSize: 'Zeichenfläche',
     drawingTitle: "Grafik zeichnen",
     drawingIntro: "Farbige SVG-Grafiken separat vom monochromen atlas:-Iconset erstellen.",
@@ -146,6 +149,7 @@ const translations = {
     haUploadTooLarge: "Das Iconset überschreitet das File-Studio-Uploadlimit von 64 MiB.",
   },
   en: {
+    openDrawing:'Open in drawing editor', addDrawing:'Add to collection', updateDrawing:'Apply changes', graphic:'SVG graphic', drawingSavedCollection:'Graphic saved in collection.', graphicHint:'Colored SVG graphic: edit in the drawing editor and use as SVG. Not an atlas: icon.', importReason:'SVG not imported: {message}', exportGraphics:'Export SVG graphics individually. The atlas: export contains monochrome path icons only.', saveCollectionTitle:'Add graphic to collection', saveCollectionName:'Name', saveCollectionApply:'Save', draftRecovered:'Draft restored.', draftSaved:'Previous drawing saved in the draft list.', drafts:'Saved drafts', restoreDraft:'Open draft', storageDrawingFailed:'Could not save the draft. Download a full backup.', currentDrawing:'Current draft',
     dotGrid: 'Dot grid', snapGrid: 'Snap to grid', gridSpacing: 'Grid spacing', canvasSize: 'Canvas size',
     drawingTitle: "Draw a graphic",
     drawingIntro: "Create colored SVG graphics separately from the monochrome atlas: icon set.",
@@ -278,6 +282,7 @@ const translations = {
     haUploadTooLarge: "The icon set exceeds File Studio's 64 MiB upload limit.",
   },
   fr: {
+    openDrawing:'Ouvrir dans l’éditeur de dessin', addDrawing:'Ajouter à la collection', updateDrawing:'Appliquer les modifications', graphic:'Graphique SVG', drawingSavedCollection:'Graphique enregistré dans la collection.', graphicHint:'Graphique SVG en couleur : modifier dans l’éditeur de dessin et utiliser comme SVG. Pas une icône atlas:.', importReason:'SVG non importé : {message}', exportGraphics:'Exportez les graphiques SVG séparément. L’export atlas: contient uniquement les icônes monochromes à chemins.', saveCollectionTitle:'Ajouter un graphique à la collection', saveCollectionName:'Nom', saveCollectionApply:'Enregistrer', draftRecovered:'Brouillon restauré.', draftSaved:'Le dessin précédent est conservé dans la liste des brouillons.', drafts:'Brouillons enregistrés', restoreDraft:'Ouvrir le brouillon', storageDrawingFailed:'Impossible d’enregistrer le brouillon. Téléchargez une sauvegarde complète.', currentDrawing:'Brouillon actuel',
     dotGrid: 'Grille de points', snapGrid: 'Aligner sur la grille', gridSpacing: 'Espacement', canvasSize: 'Surface de dessin',
     drawingTitle: "Dessiner un graphique",
     drawingIntro: "Créez des graphiques SVG en couleur, séparément du jeu d’icônes monochromes atlas:.",
@@ -540,7 +545,7 @@ let drawing = (() => {
     const saved = JSON.parse(safeStorageGet(DRAWING_STORAGE_KEY) ?? "null");
     if (saved && Array.isArray(saved.shapes) && saved.shapes.every((shape) => serializeDrawingSvg([shape]))) {
       const filename = typeof saved.filename === "string" && !/[\u0000-\u001f\\/:*?"<>|]/.test(saved.filename) ? saved.filename : "atlas-grafik.svg";
-      return { shapes: saved.shapes, filename: filename.toLowerCase().endsWith(".svg") ? filename : `${filename}.svg` };
+      return { shapes: saved.shapes, filename: filename.toLowerCase().endsWith(".svg") ? filename : `${filename}.svg`, sourceName: saved.sourceName ?? null };
     }
   } catch { /* Start with a blank canvas if the stored drawing is invalid. */ }
   return { shapes: [], filename: "atlas-grafik.svg" };
@@ -550,6 +555,8 @@ let drawingTool = "select";
 let drawingUndo = [];
 let drawingRedo = [];
 let drawingGesture = null;
+const DRAFTS_KEY = 'atlas-icon-studio-drafts-v1';
+let drawingDrafts = (()=>{try {const value=JSON.parse(safeStorageGet(DRAFTS_KEY)??'{}'); for(const draft of Object.values(value)) serializeDrawingSvg(draft.shapes); return value;}catch{return {};}})();
 let drawingView = (() => {
   try { return normalizeDrawingView(JSON.parse(safeStorageGet(DRAWING_VIEW_KEY) || '{}')); }
   catch { return normalizeDrawingView(); }
@@ -576,7 +583,48 @@ function updateDrawingView(change) {
 }
 
 function persistDrawing() {
-  safeStorageSet(DRAWING_STORAGE_KEY, JSON.stringify(drawing));
+  try { localStorage.setItem(DRAWING_STORAGE_KEY, JSON.stringify(drawing)); return true; }
+  catch { setDrawingStatus('storageDrawingFailed'); return false; }
+}
+
+function refreshDraftList() {
+  const select=$('#drawing-drafts'); select.replaceChildren();
+  for(const [key,draft] of Object.entries(drawingDrafts).reverse()) {
+    const option=document.createElement('option'); option.value=key; option.textContent=`${draft.filename} · ${key}`; select.append(option);
+  }
+  $('#restore-draft').disabled=!select.options.length;
+}
+function preserveOpenDraft() {
+  if(!drawing.shapes.length) return true;
+  const key=new Date().toISOString();
+  const next={...drawingDrafts,[key]:structuredClone(drawing)};
+  try {localStorage.setItem(DRAFTS_KEY,JSON.stringify(next));drawingDrafts=next;refreshDraftList();return true;}
+  catch {setDrawingStatus('storageDrawingFailed');return false;}
+}
+function openActiveDrawing() {
+  if(!preserveOpenDraft())return;
+  const icon=icons[activeName];
+  const shapes=icon.kind==='graphic' ? structuredClone(icon.shapes) : importSvgDrawing(createSvgSource(icon,activeName));
+  drawingUndo=[];drawingRedo=[];
+  drawing={shapes,filename:`${activeName}.svg`,sourceName:activeName};selectedShapeId=null;
+  persistDrawing();renderDrawing();setDrawingStatus('draftSaved');
+  $('#drawing-title').scrollIntoView({block:'start',behavior:'smooth'});
+}
+async function storeDrawingInCollection(name, replace=false) {
+  const fail=key=>{announce(key);$('#collection-error').textContent=dictionary()[key];return false;};
+  if(!isValidIconName(name))return fail('invalidName');
+  if(!drawing.shapes.length)return fail('invalidPath');
+  if((icons[name]&&!replace)||name==='home')return fail(name==='home'?'homeProtected':'duplicateName');
+  if(replace&&!icons[name])return fail('invalidName');
+  const previous=icons[name];
+  if(previous&&previous.kind!=='graphic'&&!window.confirm(dictionary().graphicHint))return false;
+  if(previous) {
+    try {localStorage.setItem('atlas-icon-studio-before-replace-v1',JSON.stringify(createCollectionBackup(icons,drawing)));}
+    catch {announce('storageFailed');return false;}
+  }
+  icons[name]=validateIconDefinition({kind:'graphic',shapes:drawing.shapes});
+  if(!(await persistIcons())){if(previous)icons[name]=previous;else delete icons[name];return false;}
+  drawing.sourceName=name;drawing.filename=`${name}.svg`;persistDrawing();selectIcon(name);setDrawingStatus('drawingSavedCollection');return true;
 }
 
 function setDrawingStatus(key) {
@@ -603,7 +651,7 @@ function renderDrawing() {
     } else if (shape.type === "path") {
       node = document.createElementNS(SVG_NS, "path");
       node.setAttribute("d", shape.d);
-      node.setAttribute("transform", `translate(${shape.x} ${shape.y})`);
+      node.setAttribute("transform", `translate(${shape.x} ${shape.y})${shape.matrix ? ` matrix(${shape.matrix.join(' ')})` : ''}`);
     } else {
       node = document.createElementNS(SVG_NS, "text");
       node.setAttribute("x", String(shape.x));
@@ -613,7 +661,7 @@ function renderDrawing() {
       node.textContent = shape.text;
     }
     node.dataset.shapeId = shape.id;
-    node.setAttribute("fill", shape.type === "line" || shape.type === "path" ? "none" : shape.fill);
+    node.setAttribute("fill", shape.type === "line" ? "none" : shape.fill ?? 'none');
     node.setAttribute("stroke", shape.stroke);
     node.setAttribute("stroke-width", String(shape.strokeWidth));
     node.setAttribute("stroke-linecap", "round");
@@ -644,6 +692,7 @@ function renderDrawing() {
   $("#drawing-forward").disabled = selectedIndex < 0 || selectedIndex === drawing.shapes.length - 1;
   const canvas = $("#drawing-canvas");
   canvas.dataset.tool = drawingTool;
+  $('#drawing-update').disabled=!drawing.sourceName||drawing.sourceName==='home'||!icons[drawing.sourceName];
 }
 
 function rememberDrawing(snapshot) {
@@ -808,6 +857,10 @@ function persistIcons() {
 }
 
 function makeIconNode(icon, name, size = 28) {
+  if(icon.kind==='graphic') {
+    const node=new DOMParser().parseFromString(createSvgSource(icon,name),'image/svg+xml').documentElement;
+    const svg=document.importNode(node,true);svg.setAttribute('width',String(size));svg.setAttribute('height',String(size));svg.setAttribute('aria-hidden','true');return svg;
+  }
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", icon.viewBox);
   svg.setAttribute("aria-hidden", "true");
@@ -831,7 +884,6 @@ function renderIconList() {
     Math.floor(list.scrollTop / ICON_LIST_ITEM_HEIGHT) - 4,
   ));
   const end = Math.min(names.length, start + ICON_LIST_WINDOW_SIZE);
-  if (list.dataset.windowStart === String(start) && list.dataset.windowEnd === String(end) && list.dataset.renderedCount === String(names.length)) return;
   list.dataset.windowStart = String(start);
   list.dataset.windowEnd = String(end);
   list.dataset.renderedCount = String(names.length);
@@ -854,7 +906,7 @@ function renderIconList() {
     button.setAttribute("aria-setsize", String(names.length));
     button.append(makeIconNode(icons[name], name));
     const label = document.createElement("span");
-    label.textContent = name;
+    label.textContent = name + (icons[name].kind==='graphic' ? ` · ${dictionary().graphic}` : '');
     button.append(label);
     button.addEventListener("click", () => selectIcon(name));
     list.append(button);
@@ -881,9 +933,13 @@ function selectIcon(name) {
   activeName = name;
   renderIconList();
   iconNameInput.value = name;
-  iconPathInput.value = icons[name].path;
-  iconViewBoxInput.value = icons[name].viewBox;
-  $("#usage").value = `atlas:${name}`;
+  const graphic=icons[name].kind==='graphic';
+  $('.prefix').textContent=graphic ? 'SVG' : 'atlas:';
+  iconPathInput.value = graphic ? dictionary().graphicHint : icons[name].path;
+  iconViewBoxInput.value = graphic ? '0 0 512 512' : icons[name].viewBox;
+  iconPathInput.disabled=graphic;iconViewBoxInput.disabled=graphic;
+  $('#icon-path-hint').textContent=graphic ? dictionary().graphicHint : dictionary().pathHint;
+  $("#usage").value = graphic ? `/local/atlas-icons/svg/${name}.svg` : `atlas:${name}`;
   iconPreview.replaceChildren(makeIconNode(icons[name], name, 120));
   $("#image-preview").hidden = true;
   $("#icon-preview").hidden = false;
@@ -896,6 +952,7 @@ function selectIcon(name) {
 
 function saveActiveIcon() {
   const name = activeName;
+  if(icons[name]?.kind==='graphic')return icons[name];
   if (!isValidIconName(name)) throw new TypeError("name");
   const definition = validateIconDefinition({ path: iconPathInput.value, viewBox: iconViewBoxInput.value });
   icons[name] = definition;
@@ -937,12 +994,14 @@ function renameActiveIcon() {
   iconNameInput.removeAttribute("aria-invalid");
   $("#icon-name-hint").textContent = dictionary().nameHint;
   if (nextName !== activeName) {
+    if(drawing.sourceName===activeName){drawing.sourceName=nextName;drawing.filename=`${nextName}.svg`;persistDrawing();}
     icons[nextName] = icons[activeName];
     delete icons[activeName];
     activeName = nextName;
     persistIcons();
   }
   selectIcon(activeName);
+  renderDrawing();
 }
 
 function createNewIcon() {
@@ -972,7 +1031,10 @@ function deleteActiveIcon() {
     if (!saved) {
       icons[deletedName] = deletedIcon;
       selectIcon(deletedName);
-    } else announce("deleted");
+    } else {
+      if(drawing.sourceName===deletedName){drawing.sourceName=null;persistDrawing();renderDrawing();}
+      announce("deleted");
+    }
   });
 }
 
@@ -986,22 +1048,17 @@ function downloadFile(filename, content, type) {
 }
 
 function parseSvg(text) {
-  const documentNode = new DOMParser().parseFromString(text, "image/svg+xml");
-  const root = documentNode.documentElement;
-  if (root.localName !== "svg" || documentNode.querySelector("parsererror")) throw new Error("Invalid XML");
-  const allowed = new Set(["svg", "g", "path", "defs", "style", "linearGradient", "radialGradient", "stop", "title", "desc", "metadata"]);
-  const nodes = [root, ...root.querySelectorAll("*")];
-  if (documentNode.doctype || nodes.some((node) => !allowed.has(node.localName))) throw new Error("Unsupported SVG element");
-  if (nodes.some((node) => node.hasAttribute("transform") || [...node.attributes].some(({ name }) =>
-    /^on/i.test(name) || ["href", "src"].includes(name.toLowerCase())))) {
-    throw new Error("Unsafe or transformed SVG");
-  }
-  const paths = [...root.querySelectorAll("path")]
-    .filter((path) => !path.closest("defs"))
+  const shapes=importSvgDrawing(text);
+  const parsed=new DOMParser().parseFromString(text,'image/svg+xml');
+  const nodes=[parsed.documentElement,...parsed.documentElement.querySelectorAll('*')];
+  const plain=nodes.every(node=>['svg','g','path','title','desc','metadata'].includes(node.localName)&&!node.hasAttribute('transform')&&!node.hasAttribute('stroke')&&(!node.hasAttribute('fill')||node.getAttribute('fill')==='currentColor'));
+  if(!plain)return validateIconDefinition({kind:'graphic',shapes});
+  const paths = [...parsed.documentElement.querySelectorAll("path")]
     .map((path) => path.getAttribute("d"))
     .filter(Boolean);
   if (!paths.length) throw new Error("No path elements");
-  const viewBox = root.getAttribute("viewBox") ?? "0 0 24 24";
+  if(paths.length>1&&paths.some(path=>!/^\s*M/.test(path)))return validateIconDefinition({kind:'graphic',shapes});
+  const viewBox = parsed.documentElement.getAttribute("viewBox") ?? "0 0 24 24";
   return validateIconDefinition({ path: paths.join(" "), viewBox });
 }
 
@@ -1022,8 +1079,8 @@ async function importSvg(file, requestedName = iconNameInput.value.trim(), { per
     }
     if (select) selectIcon(name);
     return true;
-  } catch {
-    announce("invalidSvg");
+  } catch (error) {
+    announce("importReason",{message:error.message});
     return false;
   }
 }
@@ -1151,9 +1208,11 @@ async function convertImageToSvg() {
 function exportIconSet() {
   try {
     saveActiveIcon();
-    const source = createIconsetSource(icons);
+    const monochrome=Object.fromEntries(Object.entries(icons).filter(([,icon])=>icon.kind!=='graphic'));
+    if(Object.keys(monochrome).length!==Object.keys(icons).length&&!window.confirm(dictionary().exportGraphics))return;
+    const source = createIconsetSource(monochrome);
     downloadFile("atlas-iconset.js", source, "text/javascript");
-    announce("setExported", { count: Object.keys(icons).length });
+    announce("setExported", { count: Object.keys(monochrome).length });
   } catch {
     announce("invalidPath");
   }
@@ -1162,7 +1221,7 @@ function exportIconSet() {
 function exportCollection() {
   try {
     saveActiveIcon();
-    const document = createCollectionBackup(icons);
+    const document = {...createCollectionBackup(icons,drawing),drafts:drawingDrafts};
     downloadFile("atlas-icon-collection.json", `${JSON.stringify(document, null, 2)}\n`, "application/json");
     announce("collectionExported");
   } catch {
@@ -1174,8 +1233,16 @@ async function importCollection(file) {
   if (file.size > 64 * 1024 * 1024) { announce("invalidCollection"); return; }
   try {
     const text = await file.text();
-    const imported = file.name.toLowerCase().endsWith(".js") ? parseIconsetSource(text) : parseCollectionBackup(text);
-    await applyImportedCollection(imported);
+    const backup=file.name.toLowerCase().endsWith('.js') ? {icons:parseIconsetSource(text),drafts:{}} : parseStudioBackup(text);
+    const recovered={...drawingDrafts};
+    for(const [key,draft] of Object.entries({...backup.drafts,...(backup.workspace ? {[`import-${new Date().toISOString()}`]:backup.workspace} : {})})) {
+      let destination=key;while(Object.hasOwn(recovered,destination))destination+='-copy';recovered[destination]=draft;
+    }
+    // Reserve browser space before changing the collection; cancellation restores the original draft list.
+    const previousDrafts=JSON.stringify(drawingDrafts);
+    localStorage.setItem(DRAFTS_KEY,JSON.stringify(recovered));
+    if(await applyImportedCollection(backup.icons)){drawingDrafts=recovered;refreshDraftList();}
+    else localStorage.setItem(DRAFTS_KEY,previousDrafts);
   } catch {
     announce("invalidCollection");
   }
@@ -1286,7 +1353,9 @@ async function writeHomeAssistantIconset(path, source, overwrite) {
 async function saveIconsetToHomeAssistant() {
   try {
     saveActiveIcon();
-    const source = createIconsetSource(icons);
+    const monochrome=Object.fromEntries(Object.entries(icons).filter(([,icon])=>icon.kind!=='graphic'));
+    if(Object.keys(monochrome).length!==Object.keys(icons).length&&!window.confirm(dictionary().exportGraphics))return;
+    const source = createIconsetSource(monochrome);
     let existing;
     try {
       existing = await fileStudioRequest(`file?path=${encodeURIComponent("/config/www/atlas-iconset.js")}`);
@@ -1453,9 +1522,9 @@ $("#drawing-canvas").addEventListener("pointerdown", (event) => {
     selectedShapeId = shapeId;
     const selected = drawing.shapes.find((shape) => shape.id === shapeId);
     if (selected) {
-      if (selected.type !== "line" && selected.type !== "path") {
+      if (selected.type !== "line") {
         $("#drawing-fill-transparent").checked = selected.fill === "none";
-        if (selected.fill !== "none") $("#drawing-fill").value = selected.fill;
+        if (selected.fill && selected.fill !== "none") $("#drawing-fill").value = selected.fill;
       }
       $("#drawing-stroke").value = selected.stroke;
       $("#drawing-stroke-width").value = String(selected.strokeWidth);
@@ -1578,8 +1647,8 @@ $("#drawing-clear").addEventListener("click", () => {
   renderDrawing();
   setDrawingStatus("drawingCleared");
 });
-$("#drawing-fill").addEventListener("input", (event) => updateDrawing((shape) => { if (!["line", "path"].includes(shape.type)) shape.fill = event.target.value; }));
-$("#drawing-fill-transparent").addEventListener("change", (event) => updateDrawing((shape) => { if (!["line", "path", "text"].includes(shape.type)) shape.fill = event.target.checked ? "none" : $("#drawing-fill").value; }));
+$("#drawing-fill").addEventListener("input", (event) => updateDrawing((shape) => { if (shape.type!=="line") shape.fill = event.target.value; }));
+$("#drawing-fill-transparent").addEventListener("change", (event) => updateDrawing((shape) => { if (!["line", "text"].includes(shape.type)) shape.fill = event.target.checked ? "none" : $("#drawing-fill").value; }));
 $("#drawing-stroke").addEventListener("input", (event) => updateDrawing((shape) => { shape.stroke = event.target.value; }));
 $("#drawing-stroke-width").addEventListener("change", (event) => {
   const width = Math.max(0, Math.min(32, Number(event.target.value) || 0));
@@ -1627,6 +1696,27 @@ document.addEventListener("keydown", (event) => {
 });
 
 const requestedLanguage = new URLSearchParams(location.search).get("language");
+$('#open-drawing').addEventListener('click',openActiveDrawing);
+$('#drawing-add').addEventListener('click',()=>{
+  $('#collection-error').textContent='';
+  $('#collection-name').value=suggestIconName(drawing.filename,icons);
+  $('#drawing-collection-dialog').showModal();
+});
+$('#drawing-new').addEventListener('click',()=>{
+  if(!preserveOpenDraft())return;
+  drawing={shapes:[],filename:'atlas-grafik.svg',sourceName:null};selectedShapeId=null;drawingUndo=[];drawingRedo=[];persistDrawing();renderDrawing();
+});
+$('#collection-cancel').addEventListener('click',()=>$('#drawing-collection-dialog').close());
+$('#drawing-collection-form').addEventListener('submit',async event=>{
+  event.preventDefault();if(await storeDrawingInCollection($('#collection-name').value.trim()))$('#drawing-collection-dialog').close();
+});
+$('#drawing-update').addEventListener('click',()=>{void storeDrawingInCollection(drawing.sourceName,true);});
+$('#restore-draft').addEventListener('click',()=>{
+  const saved=structuredClone(drawingDrafts[$('#drawing-drafts').value]);if(!saved||!preserveOpenDraft())return;
+  drawing=saved;selectedShapeId=null;persistDrawing();renderDrawing();setDrawingStatus('draftRecovered');
+  drawingUndo=[];drawingRedo=[];renderDrawing();
+});
+refreshDraftList();
 const savedLanguage = safeStorageGet(LANGUAGE_KEY);
 setLanguage(translations[requestedLanguage] ? requestedLanguage : translations[savedLanguage] ? savedLanguage : "de");
 applyDrawingView();
@@ -1635,7 +1725,11 @@ const iconWorkspace = $(".workspace");
 iconWorkspace.inert = true;
 void (async () => {
   icons = await loadIcons();
+  try {
+    if(!localStorage.getItem('atlas-icon-studio-before-exchange-v1'))localStorage.setItem('atlas-icon-studio-before-exchange-v1',JSON.stringify({...createCollectionBackup(icons,drawing),drafts:drawingDrafts}));
+  } catch {announce('storageFailed');}
   iconWorkspace.inert = false;
   selectIcon(activeName);
+  renderDrawing();
   await openFileStudioTransfer();
 })();

@@ -1,3 +1,4 @@
+import { validateDrawing, serializeDrawingSvg } from './drawing-core.js';
 const SVG_PATH_CHARS = /^[MmZzLlHhVvCcSsQqTtAa0-9.,+\-\sEe]+$/;
 
 export const SAMPLE_ICONS = Object.freeze({
@@ -20,6 +21,9 @@ export function suggestIconName(filename, existingIcons = {}) {
 }
 
 export function validateIconDefinition(icon) {
+  if (icon?.kind === 'graphic') {
+    const shapes=validateDrawing(icon.shapes);if(!shapes.length)throw new TypeError('Empty graphic');return {kind:'graphic',shapes};
+  }
   if (!icon || typeof icon.path !== "string" || !icon.path.trim() || !SVG_PATH_CHARS.test(icon.path)) {
     throw new TypeError("Icon path must contain SVG path commands only.");
   }
@@ -47,6 +51,7 @@ export function validateIconCollection(collection) {
 
 export function createIconsetSource(collection) {
   const icons = validateIconCollection(collection);
+  if(Object.values(icons).some(icon=>icon.kind==='graphic')) throw new TypeError('Colored graphics must be exported as SVG, not an atlas: icon set.');
   const safeJson = JSON.stringify(icons, null, 2)
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")
@@ -64,22 +69,40 @@ export function parseIconsetSource(source) {
 }
 
 export function createSvgSource(icon, title) {
+  if(icon?.kind==='graphic') return serializeDrawingSvg(validateDrawing(icon.shapes));
   const { path, viewBox } = validateIconDefinition(icon);
   const safeTitle = String(title).replace(/[<>&"']/g, "");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${safeTitle}"><path d="${path}" fill="currentColor"/></svg>\n`;
 }
 
-export function createCollectionBackup(collection) {
+export function createCollectionBackup(collection, workspace) {
   return {
     kind: "atlas.icon-studio.collection",
-    schemaVersion: 1,
+    schemaVersion: workspace || Object.values(collection).some(icon=>icon.kind==='graphic') ? 2 : 1,
     icons: validateIconCollection(collection),
+    ...(workspace ? {workspace:validateWorkspace(workspace)} : {}),
   };
+}
+
+export function validateWorkspace(workspace) {
+  if(!workspace||typeof workspace.filename!=='string'||workspace.filename.length>100||/[\u0000-\u001f\\/:*?"<>|]/.test(workspace.filename))throw new TypeError('Invalid draft filename');
+  if(workspace.sourceName!=null&&!isValidIconName(workspace.sourceName))throw new TypeError('Invalid source icon');
+  return {shapes:validateDrawing(workspace.shapes),filename:workspace.filename,...(workspace.sourceName?{sourceName:workspace.sourceName}:{})};
+}
+
+export function parseStudioBackup(text) {
+  const icons=parseCollectionBackup(text), data=JSON.parse(text), drafts={};
+  if(data.drafts!==undefined&&(!data.drafts||typeof data.drafts!=='object'||Array.isArray(data.drafts)))throw new TypeError('Invalid drafts');
+  for(const [key,value] of Object.entries(data.drafts??{})) {
+    if(key.length>150)throw new TypeError('Invalid draft key');
+    Object.defineProperty(drafts,key,{value:validateWorkspace(value),enumerable:true,configurable:true,writable:true});
+  }
+  return {icons,drafts,workspace:data.workspace?validateWorkspace(data.workspace):undefined};
 }
 
 export function parseCollectionBackup(text) {
   const document = JSON.parse(text);
-  if (document?.kind !== "atlas.icon-studio.collection" || document.schemaVersion !== 1) {
+  if (document?.kind !== "atlas.icon-studio.collection" || ![1,2].includes(document.schemaVersion)) {
     throw new TypeError("Unsupported icon collection format.");
   }
   return validateIconCollection(document.icons);

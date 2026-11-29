@@ -115,3 +115,7 @@ input[type="search"] { margin-top: 0; }
 @media (max-width: 900px) { .workspace { grid-template-columns: minmax(190px, .7fr) minmax(280px, 1fr); } .preview-pane { grid-column: 1 / -1; } }
 @media (max-width: 600px) { body { padding: 12px; } .topbar { flex-direction: column; } .topbar-actions { width: 100%; justify-content: space-between; align-items: center; } .workspace { grid-template-columns: 1fr; } .preview-pane { grid-column: auto; } .panel { padding: 13px; } }
 @media (max-width: 600px) { .drawing-toolbar-actions { flex-wrap: wrap; overflow: visible; } .drawing-style .zoom-control { grid-template-columns: auto minmax(70px, 1fr) auto; flex: 1 1 100%; } .drawing-canvas-wrap { min-height: 220px; padding: 8px; } }
+.collection-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.collection-actions select { width: min(320px,100%); }
+.collection-actions .button { min-height:36px; }
+.collection-actions label { margin:0; }

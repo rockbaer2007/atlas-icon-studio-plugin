@@ -34,6 +34,7 @@ for (const [file, mediaType] of [
   ["app.js", "text/javascript"],
   ["iconset-core.js", "text/javascript"],
   ["drawing-core.js", "text/javascript"],
+  ["svg-import.js", "text/javascript"],
   ["imagetracer_v1.2.6.js", "text/javascript"],
   ["IMAGETRACER-LICENSE.txt", "text/plain"],
   ["icon.svg", "image/svg+xml"],

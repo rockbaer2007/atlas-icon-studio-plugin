@@ -68,7 +68,8 @@
           <input id="icon-viewbox" value="0 0 24 24" spellcheck="false">
           <label for="icon-path" data-i18n="pathData">SVG-Pfaddaten</label>
           <textarea id="icon-path" rows="7" spellcheck="false"></textarea>
-          <p class="field-hint" data-i18n="pathHint">Unterstützt werden monochrome SVG-Pfade. Füllfarben aus importierten SVGs werden vereinheitlicht.</p>
+          <p id="icon-path-hint" class="field-hint" data-i18n="pathHint">Unterstützt werden monochrome SVG-Pfade.</p>
+          <button id="open-drawing" class="button primary full-width" type="button" data-i18n="openDrawing">Im Zeicheneditor öffnen</button>
           <button id="download-svg" class="button secondary full-width" type="button" data-i18n="downloadSvg">Aktuelles Icon als SVG speichern</button>
           <p class="notice compact" data-i18n="svgFolderHint">Einzelne SVG-Datei nach dem Download nach /config/www/atlas-icons/svg/ kopieren.</p>
         </section>
@@ -108,6 +109,13 @@
           <span id="drawing-status" class="status" role="status" aria-live="polite"></span>
         </div>
         <div class="drawing-toolbar">
+          <div class="collection-actions">
+            <button id="drawing-new" class="button secondary" type="button" data-i18n="newIcon">Neues Icon</button>
+            <button id="drawing-add" class="button primary" type="button" data-i18n="addDrawing">Zur Sammlung hinzufügen</button>
+            <button id="drawing-update" class="button secondary" type="button" data-i18n="updateDrawing">Änderungen übernehmen</button>
+            <label for="drawing-drafts" data-i18n="drafts">Gesicherte Entwürfe</label><select id="drawing-drafts"></select>
+            <button id="restore-draft" class="button secondary" type="button" data-i18n="restoreDraft">Entwurf öffnen</button>
+          </div>
           <div class="drawing-toolbar-actions" role="toolbar" data-i18n-aria="drawingTools" aria-label="Zeichenwerkzeuge">
             <button class="button secondary icon-button is-selected" type="button" data-tool="select" data-i18n-title="toolSelect" aria-label="Auswählen" title="Auswählen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 11-7 1-3 6L5 3Z"/></svg><span class="visually-hidden" data-i18n="toolSelect">Auswählen</span></button>
             <button class="button secondary icon-button" type="button" data-tool="rect" data-i18n-title="toolRect" aria-label="Rechteck" title="Rechteck"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1"/></svg><span class="visually-hidden" data-i18n="toolRect">Rechteck</span></button>
@@ -194,6 +202,15 @@
             <button id="export-cancel" class="button secondary" type="button" data-i18n="cancel">Cancel</button>
             <button class="button primary" type="submit" data-i18n="exportDownload">Download</button>
           </div>
+        </form>
+      </dialog>
+      <dialog id="drawing-collection-dialog" class="export-dialog">
+        <form id="drawing-collection-form">
+          <h2 data-i18n="saveCollectionTitle">Grafik zur Sammlung hinzufügen</h2>
+          <p data-i18n="graphicHint">Farbige SVG-Grafik: im Zeicheneditor bearbeiten; als SVG verwenden. Kein atlas:-Icon.</p>
+          <label for="collection-name" data-i18n="saveCollectionName">Name</label><input id="collection-name" maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+          <p id="collection-error" role="alert"></p>
+          <div class="dialog-actions"><button id="collection-cancel" type="button" class="button secondary" data-i18n="cancel">Abbrechen</button><button type="submit" class="button primary" data-i18n="saveCollectionApply">Speichern</button></div>
         </form>
       </dialog>
     </main>
