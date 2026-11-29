@@ -97,6 +97,10 @@ input[type="search"] { margin-top: 0; }
 #drawing-canvas[data-tool="pen"] { cursor: crosshair; }
 #drawing-canvas[data-tool="text"] { cursor: text; }
 .canvas-background { fill: var(--surface); pointer-events: all; }
+.grid-dot { fill: var(--muted); opacity: .55; }
+.resize-handle { fill: var(--accent); stroke: var(--surface); stroke-width: 1; cursor: nwse-resize; }
+.resize-handle[data-resize-handle="ne"], .resize-handle[data-resize-handle="sw"] { cursor: nesw-resize; }
+.drawing-style select { width: auto; min-width: 76px; height: 34px; padding-block: 4px; }
 #drawing-shapes > * { cursor: grab; }
 #drawing-shapes > *.is-selected { filter: drop-shadow(0 0 2px var(--accent)); }
 .export-dialog { width: min(460px, calc(100% - 28px)); padding: 20px; border: 1px solid var(--border); border-radius: 12px; color: inherit; background: var(--panel); box-shadow: 0 16px 50px #0008; }

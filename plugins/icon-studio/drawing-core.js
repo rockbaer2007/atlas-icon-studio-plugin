@@ -35,3 +35,42 @@ export function serializeDrawingSvg(shapes, { width = 512, height = 512 } = {}) 
 export function clampDrawingZoom(value) {
   return Math.min(2, Math.max(0.5, Number(value) || 1));
 }
+
+export function normalizeDrawingView(value = {}) {
+  return { grid: value?.grid !== false, snap: value?.snap === true,
+    spacing: [4, 8, 16, 32, 64].includes(Number(value?.spacing)) ? Number(value.spacing) : 16,
+    size: Number(value?.size) === 2 ? 2 : 1, zoom: clampDrawingZoom(value?.zoom) };
+}
+
+export function snapDrawingPoint(point, spacing = 16, enabled = true) {
+  const step = normalizeDrawingView({spacing}).spacing;
+  const coordinate = value => Math.max(0, Math.min(512, enabled ? Math.round(value / step) * step : value));
+  return {x: coordinate(point.x), y: coordinate(point.y)};
+}
+
+export function moveDrawingShape(shape, dx, dy, spacing = 16, snap = false) {
+  const line = shape.type === 'line', x = line ? shape.x1 : shape.x, y = line ? shape.y1 : shape.y;
+  const target = snapDrawingPoint({x:x + dx,y:y + dy},spacing,snap);
+  const xs = line ? [shape.x1,shape.x2] : [shape.x,shape.x + (shape.width || 0)];
+  const ys = line ? [shape.y1,shape.y2] : [shape.y,shape.y + (shape.height || 0)];
+  const shiftX = Math.max(-Math.min(...xs),Math.min(512 - Math.max(...xs),target.x - x));
+  const shiftY = Math.max(-Math.min(...ys),Math.min(512 - Math.max(...ys),target.y - y));
+  const moved = {...shape};
+  for (const key of line ? ['x1','x2'] : ['x']) moved[key] += shiftX;
+  for (const key of line ? ['y1','y2'] : ['y']) moved[key] += shiftY;
+  return moved;
+}
+
+export function resizeDrawingShape(shape, handle, point, spacing = 16, snap = false) {
+  const p = snapDrawingPoint(point,spacing,snap), resized = {...shape};
+  if (shape.type === 'line') {
+    if (!['start','end'].includes(handle)) return resized;
+    const end = handle === 'start' ? '1' : '2'; resized['x'+end] = p.x; resized['y'+end] = p.y;
+  } else if (['rect','ellipse'].includes(shape.type) && ['nw','ne','sw','se'].includes(handle)) {
+    const oppositeX = handle.includes('w') ? shape.x + shape.width : shape.x;
+    const oppositeY = handle.includes('n') ? shape.y + shape.height : shape.y;
+    resized.x = Math.min(oppositeX,p.x); resized.y = Math.min(oppositeY,p.y);
+    resized.width = Math.abs(p.x - oppositeX); resized.height = Math.abs(p.y - oppositeY);
+  }
+  return resized;
+}

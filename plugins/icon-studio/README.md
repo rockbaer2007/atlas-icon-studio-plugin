@@ -114,3 +114,27 @@ DE: Volle Arbeitsbreite, gemeinsame Kopfzeile mit Designwahl und Plugin Hub sowi
 EN: Full-width workspace, shared header with theme selection, Plugin Hub and DE/EN/FR on the right. Existing settings are preserved.
 
 FR : Espace de travail pleine largeur, en-tête commun avec choix du thème, Plugin Hub et DE/EN/FR à droite. Les réglages existants sont conservés.
+
+## Punktraster und Einrasten ab 0.1.19
+
+Das Punktraster und „Am Raster einrasten“ sind getrennt schaltbar. Der Rasterabstand kann auf 4, 8, 16, 32 oder 64 SVG-Einheiten gesetzt werden. Zeichnen und Verschieben berücksichtigen die Snap-Einstellung; Rechtecke und Ellipsen besitzen vier Größenanfasser, Linien zwei Endpunktanfasser.
+
+Die Auswahl „Zeichenfläche“ bietet 1× und 2×. Bei 100 % Zoom entspricht das 512×512 beziehungsweise 1024×1024 Anzeigepixeln. Der zusätzliche Zoom bleibt verfügbar. Die SVG-Koordinaten und der Export bleiben bei 512×512; Raster und Anfasser werden nicht exportiert. Bei zu wenig Platz kann innerhalb der Zeichenfläche gescrollt werden.
+
+Rasteranzeige, Einrasten, Abstand, Anzeigegröße und Zoom werden separat von Zeichnung und Icon-Sammlung im Browser gespeichert. Vorhandene Daten bleiben erhalten. Auf `.193` wurden Zeichnen, Verschieben, Größenänderung, 2×-Anzeige und Wiederherstellung der Optionen nach Neuladen geprüft; die eigene Testzeichnung wurde rückgängig gemacht.
+
+## Dot grid and snapping from 0.1.19
+
+The dot grid and “Snap to grid” can be enabled independently. Grid spacing is 4, 8, 16, 32 or 64 SVG units. Drawing and moving respect snapping; rectangles and ellipses have four resize handles, and lines have two endpoint handles.
+
+Canvas size offers 1× and 2×. At 100% zoom these display at 512×512 or 1024×1024 pixels; the additional zoom remains available. SVG coordinates and export stay at 512×512. Grid dots and handles are not exported. The canvas area scrolls when the screen is too small.
+
+Grid visibility, snapping, spacing, canvas size and zoom are saved in the browser separately from drawings and icon collections. Existing data is preserved. Drawing, moving, resizing, 2× display and preference restoration after reload were verified on `.193`; the temporary test drawing was undone.
+
+## Grille de points et alignement à partir de 0.1.19
+
+La grille de points et l’alignement sur la grille peuvent être activés séparément. L’espacement peut être de 4, 8, 16, 32 ou 64 unités SVG. Le dessin et le déplacement respectent cet alignement ; les rectangles et ellipses disposent de quatre poignées, les lignes de deux poignées d’extrémité.
+
+La surface de dessin propose 1× et 2×, soit 512×512 ou 1024×1024 pixels à un zoom de 100 %. Le zoom supplémentaire reste disponible. Les coordonnées SVG et l’export restent à 512×512 ; la grille et les poignées ne sont pas exportées. La surface défile si l’écran est trop petit.
+
+L’affichage de la grille, l’alignement, l’espacement, la taille et le zoom sont enregistrés séparément des dessins et collections dans le navigateur. Les données existantes sont conservées. Dessin, déplacement, redimensionnement, affichage 2× et restauration des options après rechargement ont été vérifiés sur `.193` ; le dessin de test a été annulé.

@@ -10,10 +10,11 @@ import {
   validateIconCollection,
   validateIconDefinition,
 } from "./iconset-core.js";
-import { clampDrawingZoom, DRAWING_HISTORY_LIMIT, serializeDrawingSvg, validateDrawingShape } from "./drawing-core.js";
+import { clampDrawingZoom, normalizeDrawingView, snapDrawingPoint, moveDrawingShape, resizeDrawingShape, DRAWING_HISTORY_LIMIT, serializeDrawingSvg, validateDrawingShape } from "./drawing-core.js";
 
 const translations = {
   de: {
+    dotGrid: 'Punktraster', snapGrid: 'Am Raster einrasten', gridSpacing: 'Rasterabstand', canvasSize: 'Zeichenfläche',
     drawingTitle: "Grafik zeichnen",
     drawingIntro: "Farbige SVG-Grafiken separat vom monochromen atlas:-Iconset erstellen.",
     drawingTools: "Zeichenwerkzeuge",
@@ -145,6 +146,7 @@ const translations = {
     haUploadTooLarge: "Das Iconset überschreitet das File-Studio-Uploadlimit von 64 MiB.",
   },
   en: {
+    dotGrid: 'Dot grid', snapGrid: 'Snap to grid', gridSpacing: 'Grid spacing', canvasSize: 'Canvas size',
     drawingTitle: "Draw a graphic",
     drawingIntro: "Create colored SVG graphics separately from the monochrome atlas: icon set.",
     drawingTools: "Drawing tools",
@@ -276,6 +278,7 @@ const translations = {
     haUploadTooLarge: "The icon set exceeds File Studio's 64 MiB upload limit.",
   },
   fr: {
+    dotGrid: 'Grille de points', snapGrid: 'Aligner sur la grille', gridSpacing: 'Espacement', canvasSize: 'Surface de dessin',
     drawingTitle: "Dessiner un graphique",
     drawingIntro: "Créez des graphiques SVG en couleur, séparément du jeu d’icônes monochromes atlas:.",
     drawingTools: "Outils de dessin",
@@ -426,6 +429,7 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_SVG_SIZE = 2 * 1024 * 1024;
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 const DRAWING_STORAGE_KEY = "atlas-icon-studio-drawing-v1";
+const DRAWING_VIEW_KEY = 'atlas-icon-studio-drawing-view-v1';
 const SVG_NS = "http://www.w3.org/2000/svg";
 const $ = (selector) => document.querySelector(selector);
 const iconNameInput = $("#icon-name");
@@ -546,6 +550,30 @@ let drawingTool = "select";
 let drawingUndo = [];
 let drawingRedo = [];
 let drawingGesture = null;
+let drawingView = (() => {
+  try { return normalizeDrawingView(JSON.parse(safeStorageGet(DRAWING_VIEW_KEY) || '{}')); }
+  catch { return normalizeDrawingView(); }
+})();
+
+function applyDrawingView() {
+  $('#drawing-grid').checked = drawingView.grid;
+  $('#drawing-snap').checked = drawingView.snap;
+  $('#drawing-grid-spacing').value = String(drawingView.spacing);
+  $('#drawing-canvas-size').value = String(drawingView.size);
+  $('#drawing-zoom').value = String(drawingView.zoom);
+  $('#drawing-zoom-value').value = `${Math.round(drawingView.zoom * 100)}%`;
+  $('#drawing-canvas').style.width = `${512 * drawingView.size * drawingView.zoom}px`;
+  $('#drawing-canvas').style.height = `${512 * drawingView.size * drawingView.zoom}px`;
+  $('#drawing-dot-pattern').setAttribute('width',String(drawingView.spacing));
+  $('#drawing-dot-pattern').setAttribute('height',String(drawingView.spacing));
+  $('#drawing-grid-overlay').style.display = drawingView.grid ? '' : 'none';
+}
+
+function updateDrawingView(change) {
+  drawingView = normalizeDrawingView({...drawingView,...change});
+  safeStorageSet(DRAWING_VIEW_KEY,JSON.stringify(drawingView));
+  applyDrawingView();
+}
 
 function persistDrawing() {
   safeStorageSet(DRAWING_STORAGE_KEY, JSON.stringify(drawing));
@@ -594,6 +622,19 @@ function renderDrawing() {
     return node;
   });
   group.replaceChildren(...nodes);
+  const handles = $('#drawing-handles'); handles.replaceChildren();
+  const selected = drawing.shapes.find(shape => shape.id === selectedShapeId);
+  if (drawingTool === 'select' && selected) {
+    const points = selected.type === 'line'
+      ? [['start',selected.x1,selected.y1],['end',selected.x2,selected.y2]]
+      : ['rect','ellipse'].includes(selected.type) ? [['nw',selected.x,selected.y],['ne',selected.x+selected.width,selected.y],['sw',selected.x,selected.y+selected.height],['se',selected.x+selected.width,selected.y+selected.height]] : [];
+    for (const [name,x,y] of points) {
+      const handle = document.createElementNS(SVG_NS,'rect');
+      handle.setAttribute('x',String(x-4)); handle.setAttribute('y',String(y-4));
+      handle.setAttribute('width','8'); handle.setAttribute('height','8'); handle.classList.add('resize-handle');
+      handle.dataset.resizeHandle = name; handle.dataset.shapeId = selected.id; handles.append(handle);
+    }
+  }
   $("#drawing-undo").disabled = drawingUndo.length === 0;
   $("#drawing-redo").disabled = drawingRedo.length === 0;
   $("#drawing-delete").disabled = !drawing.shapes.some((shape) => shape.id === selectedShapeId);
@@ -622,24 +663,19 @@ function updateDrawing(mutator) {
   return true;
 }
 
-function drawingPoint(event) {
+function drawingPoint(event, snap = drawingView.snap) {
   const canvas = $("#drawing-canvas");
   const point = canvas.createSVGPoint();
   point.x = event.clientX;
   point.y = event.clientY;
   const local = point.matrixTransform(canvas.getScreenCTM().inverse());
-  return { x: Math.max(0, Math.min(512, local.x)), y: Math.max(0, Math.min(512, local.y)) };
+  return snapDrawingPoint(local,drawingView.spacing,snap);
 }
 
 function setDrawingTool(tool) {
   drawingTool = tool;
   document.querySelectorAll("[data-tool]").forEach((button) => button.classList.toggle("is-selected", button.dataset.tool === tool));
   renderDrawing();
-}
-
-function moveDrawingShape(shape, dx, dy) {
-  for (const key of shape.type === "line" ? ["x1", "x2"] : ["x"]) shape[key] = Math.max(0, Math.min(512, shape[key] + dx));
-  for (const key of shape.type === "line" ? ["y1", "y2"] : ["y"]) shape[key] = Math.max(0, Math.min(512, shape[key] + dy));
 }
 
 function finishDrawingGesture() {
@@ -1410,7 +1446,7 @@ $("#copy-usage").addEventListener("click", async () => {
 document.querySelectorAll("[data-tool]").forEach((button) => button.addEventListener("click", () => setDrawingTool(button.dataset.tool)));
 $("#drawing-canvas").addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
-  const point = drawingPoint(event);
+  const point = drawingPoint(event, drawingTool === 'select' ? false : drawingView.snap);
   const before = structuredClone(drawing.shapes);
   if (drawingTool === "select") {
     const shapeId = event.target.closest("[data-shape-id]")?.dataset.shapeId ?? null;
@@ -1428,7 +1464,7 @@ $("#drawing-canvas").addEventListener("pointerdown", (event) => {
         $("#drawing-text-size").value = String(selected.fontSize);
       }
     }
-    drawingGesture = shapeId ? { before, start: point, last: point, changed: false, shapeId } : null;
+    drawingGesture = shapeId ? { before, start: point, last: point, changed: false, shapeId, original: structuredClone(selected), resize: event.target.closest('[data-resize-handle]')?.dataset.resizeHandle } : null;
     renderDrawing();
     if (shapeId) $("#drawing-canvas").setPointerCapture(event.pointerId);
     return;
@@ -1461,7 +1497,7 @@ $("#drawing-canvas").addEventListener("pointerdown", (event) => {
 });
 $("#drawing-canvas").addEventListener("pointermove", (event) => {
   if (!drawingGesture) return;
-  const point = drawingPoint(event);
+  const point = drawingPoint(event, drawingGesture.created ? drawingView.snap : false);
   if (drawingGesture.created) {
     const shape = drawing.shapes.find((item) => item.id === drawingGesture.created);
     if (shape.type === "line") { shape.x2 = point.x; shape.y2 = point.y; }
@@ -1469,10 +1505,13 @@ $("#drawing-canvas").addEventListener("pointermove", (event) => {
     else { shape.x = Math.min(drawingGesture.start.x, point.x); shape.y = Math.min(drawingGesture.start.y, point.y); shape.width = Math.abs(point.x - drawingGesture.start.x); shape.height = Math.abs(point.y - drawingGesture.start.y); }
   } else {
     const shape = drawing.shapes.find((item) => item.id === drawingGesture.shapeId);
-    const dx = point.x - drawingGesture.last.x;
-    const dy = point.y - drawingGesture.last.y;
-    if (Math.abs(dx) + Math.abs(dy) > 0.1) drawingGesture.changed = true;
-    moveDrawingShape(shape, dx, dy);
+    const dx = point.x - drawingGesture.start.x, dy = point.y - drawingGesture.start.y;
+    if (Math.abs(dx) + Math.abs(dy) > 0.1) {
+      const updated = drawingGesture.resize
+        ? resizeDrawingShape(drawingGesture.original,drawingGesture.resize,point,drawingView.spacing,drawingView.snap)
+        : moveDrawingShape(drawingGesture.original,dx,dy,drawingView.spacing,drawingView.snap);
+      Object.assign(shape,updated); drawingGesture.changed = true;
+    }
   }
   drawingGesture.last = point;
   renderDrawing();
@@ -1554,11 +1593,12 @@ $("#drawing-text-size").addEventListener("change", (event) => {
   updateDrawing((shape) => { if (shape.type === "text") shape.fontSize = size; });
 });
 $("#drawing-zoom").addEventListener("input", (event) => {
-  const zoom = clampDrawingZoom(event.target.value);
-  $("#drawing-canvas").style.width = `${512 * zoom}px`;
-  $("#drawing-canvas").style.height = `${512 * zoom}px`;
-  $("#drawing-zoom-value").value = `${Math.round(zoom * 100)}%`;
+  updateDrawingView({zoom:clampDrawingZoom(event.target.value)});
 });
+$('#drawing-grid').addEventListener('change',event => updateDrawingView({grid:event.target.checked}));
+$('#drawing-snap').addEventListener('change',event => updateDrawingView({snap:event.target.checked}));
+$('#drawing-grid-spacing').addEventListener('change',event => updateDrawingView({spacing:Number(event.target.value)}));
+$('#drawing-canvas-size').addEventListener('change',event => updateDrawingView({size:Number(event.target.value)}));
 $("#drawing-save").addEventListener("click", () => saveDrawing());
 $("#drawing-save-as").addEventListener("click", () => saveDrawing(true));
 $("#export-format").addEventListener("change", (event) => {
@@ -1589,6 +1629,7 @@ document.addEventListener("keydown", (event) => {
 const requestedLanguage = new URLSearchParams(location.search).get("language");
 const savedLanguage = safeStorageGet(LANGUAGE_KEY);
 setLanguage(translations[requestedLanguage] ? requestedLanguage : translations[savedLanguage] ? savedLanguage : "de");
+applyDrawingView();
 renderDrawing();
 const iconWorkspace = $(".workspace");
 iconWorkspace.inert = true;

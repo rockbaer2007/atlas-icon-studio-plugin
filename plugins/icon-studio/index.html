@@ -135,12 +135,19 @@
             <label class="text-entry"><span data-i18n="textContent">Textinhalt</span><input id="drawing-text" maxlength="160" placeholder="Text"></label>
             <label><span data-i18n="textSize">Textgröße</span><input id="drawing-text-size" type="number" value="32" min="6" max="128" step="1"></label>
             <label class="zoom-control"><span data-i18n="zoom">Zoom</span><input id="drawing-zoom" type="range" min="0.5" max="2" step="0.1" value="1"><output id="drawing-zoom-value">100%</output></label>
+            <label class="checkbox-label"><input id="drawing-grid" type="checkbox" checked><span data-i18n="dotGrid">Punktraster</span></label>
+            <label class="checkbox-label"><input id="drawing-snap" type="checkbox"><span data-i18n="snapGrid">Am Raster einrasten</span></label>
+            <label><span data-i18n="gridSpacing">Rasterabstand</span><select id="drawing-grid-spacing"><option>4</option><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
+            <label><span data-i18n="canvasSize">Zeichenfläche</span><select id="drawing-canvas-size"><option value="1">1× (512 × 512)</option><option value="2">2× (1024 × 1024)</option></select></label>
           </div>
         </div>
         <div class="drawing-canvas-wrap">
           <svg id="drawing-canvas" viewBox="0 0 512 512" role="img" aria-label="SVG drawing canvas">
+            <defs><pattern id="drawing-dot-pattern" width="16" height="16" patternUnits="userSpaceOnUse"><circle class="grid-dot" cx="0" cy="0" r="1.1"/></pattern></defs>
             <rect class="canvas-background" x="0" y="0" width="512" height="512"></rect>
+            <rect id="drawing-grid-overlay" width="512" height="512" fill="url(#drawing-dot-pattern)" pointer-events="none"/>
             <g id="drawing-shapes"></g>
+            <g id="drawing-handles"></g>
           </svg>
         </div>
         <p class="notice compact" data-i18n="drawingDestination">Die SVG wird heruntergeladen. Farbige Grafiken gehören nicht zum monochromen atlas:-Iconset.</p>
